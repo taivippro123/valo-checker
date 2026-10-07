@@ -67,6 +67,16 @@ const Guide = () => {
                     {t.guide.here}
                   </a>
                 </h3>
+                <div className="aspect-video w-full overflow-hidden rounded-lg mb-4">
+                  <iframe
+                    className="h-full w-full"
+                    src="https://www.youtube.com/embed/13uThlwe5mU"
+                    title={t.guide.watchVideo}
+                    frameBorder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                </div>
                 <ol className="list-decimal list-inside space-y-2 text-sm">
                   <li>
                     {t.guide.step1}{" "}
