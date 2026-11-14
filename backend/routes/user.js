@@ -1,9 +1,9 @@
 import express from 'express';
 import Account from '../models/Account.js';
-import User from '../models/User.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { getAccounts, createAccount, updateAccount, deleteAccount, triggerReauthNow, triggerShopCheckNow, getWishlistItems, addToWishlistItems, replaceWishlistItems, removeWishlistItem } from '../services/adminRuntimeService.js';
 import { loadSkinsCache } from '../services/storeService.js';
+import { createVipOrder, getVipOrderStatus } from '../services/vipBillingService.js';
 
 const router = express.Router();
 
@@ -27,7 +27,7 @@ router.get('/accounts', protect, async (req, res) => {
       lastShopCheckStatus: account.lastShopCheckStatus || '',
       lastShopCheckError: account.lastShopCheckError || ''
     }));
-    res.json({ accounts: formattedAccounts });
+    res.json({ accounts: formattedAccounts, isPremium: Boolean(req.user.isPremium) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -42,11 +42,13 @@ router.post('/accounts', protect, async (req, res) => {
     }
 
     // Check if user already has an account and is not premium
-    const user = await User.findById(req.user._id);
-    if (!user.isPremium) {
+    if (!req.user.isPremium) {
       const existingAccounts = await Account.countDocuments({ userId: req.user._id });
       if (existingAccounts >= 1) {
-        return res.status(400).json({ message: 'Hiện tại bạn chỉ có thể tạo 1 tài khoản' });
+        return res.status(403).json({
+          code: 'VIP_REQUIRED',
+          message: 'Mua gói VIP để tạo thêm tài khoản.'
+        });
       }
     }
 
@@ -61,6 +63,42 @@ router.post('/accounts', protect, async (req, res) => {
     res.json({ message: 'Account created', account });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/vip/orders', protect, async (req, res) => {
+  try {
+    const order = await createVipOrder(req.user._id);
+    if (!order) {
+      return res.status(409).json({ code: 'ALREADY_PREMIUM', message: 'Tài khoản đã là VIP.' });
+    }
+    return res.status(201).json({ order });
+  } catch (error) {
+    console.error('Create VIP order error:', error);
+    const statusCode = error.message.includes('must be configured') || error.message.includes('must be a positive integer')
+      ? 503
+      : 500;
+    return res.status(statusCode).json({ message: error.message });
+  }
+});
+
+router.get('/vip/orders/:orderCode', protect, async (req, res) => {
+  try {
+    const order = await getVipOrderStatus(req.user._id, req.params.orderCode);
+    if (!order) {
+      return res.status(404).json({ message: 'Không tìm thấy đơn hàng VIP.' });
+    }
+    return res.json({
+      order: {
+        orderCode: order.orderCode,
+        amountVND: order.amountVND,
+        status: order.status
+      },
+      isPremium: Boolean(req.user.isPremium)
+    });
+  } catch (error) {
+    console.error('Get VIP order status error:', error);
+    return res.status(500).json({ message: 'Không thể kiểm tra trạng thái đơn hàng.' });
   }
 });
 

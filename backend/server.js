@@ -10,6 +10,7 @@ import userRoutes from './routes/user.js';
 import contactRoutes from './routes/contact.js';
 import surveyRoutes from './routes/survey.js';
 import shareRoutes from './routes/share.js';
+import paymentRoutes from './routes/payments.js';
 import swaggerUi from 'swagger-ui-express';
 import swaggerDocument from './config/swagger.js';
 import { loadSkinsCache } from './services/storeService.js';
@@ -49,6 +50,7 @@ app.use((req, res, next) => {
 // Đặt trước express.json() toàn cục: router share tự khai báo limit 1mb
 // vì payload storefront (kèm bundle) có thể vượt mức mặc định 100kb.
 app.use('/api/share', shareRoutes);
+app.use('/api/payments', paymentRoutes);
 
 app.use(express.json());
 

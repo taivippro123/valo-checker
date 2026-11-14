@@ -88,10 +88,20 @@ SHOP_IMAGE_CACHE_MB=128
 SHOP_IMAGE_FETCH_CONCURRENCY=6
 SHARE_STATS_FLUSH_MS=60000
 TRUST_PROXY_HOPS=1
+
+# Set this to the Payhook webhook secret shown for the configured webhook URL.
+PAYHOOK_WEBHOOK_SECRET=your-payhook-webhook-secret
 ```
 
 On Vercel set `PUBLIC_API_URL` (backend origin) and `PUBLIC_SITE_URL` so the
 share proxy in `api/share.mjs` can reach the backend.
+
+VIP payment QR orders use the fixed CAKE account and 50,000 VND amount. Configure
+Payhook's webhook URL as `https://<your-backend-host>/api/payments/payhook` and
+copy its webhook secret into `PAYHOOK_WEBHOOK_SECRET`. Each order has a unique
+`PAYHOOK<digits>` transfer description; the backend verifies the HMAC signature,
+order description, amount and duplicate transaction identifiers before activating
+lifetime VIP.
 
 ### Notes
 
@@ -261,7 +271,15 @@ MONGO_URI=mongodb://127.0.0.1:27017/valo-check
 JWT_SECRET=super_secret_valorant_dashboard_key_123!
 ENCRYPTION_KEY=your-64-char-hex-key
 ADMIN_SECRET=valo-admin-secret
+PAYHOOK_WEBHOOK_SECRET=your-payhook-webhook-secret
 ```
+
+QR mua VIP dùng cố định tài khoản CAKE `0356882700` và số tiền 50.000 VND. Để
+nhận thanh toán, cấu hình webhook Payhook trỏ tới
+`https://<domain-backend>/api/payments/payhook` và đặt secret webhook Payhook vào
+`PAYHOOK_WEBHOOK_SECRET`. Mỗi đơn có nội dung chuyển khoản riêng dạng
+`PAYHOOK<digits>`; backend xác thực chữ ký HMAC, nội dung, số tiền và mã giao
+dịch trùng trước khi bật VIP vĩnh viễn.
 
 ### Lưu ý
 

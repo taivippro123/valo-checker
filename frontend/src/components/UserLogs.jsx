@@ -11,6 +11,7 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
   const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [selectedAccountTab, setSelectedAccountTab] = useState('details');
   const [accounts, setAccounts] = useState([]);
+  const [isPremium, setIsPremium] = useState(false);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [showGuidePrompt, setShowGuidePrompt] = useState(false);
   const [accountsError, setAccountsError] = useState('');
@@ -24,6 +25,9 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
     discordWebhookUrl: ''
   });
   const [accountFormSaving, setAccountFormSaving] = useState(false);
+  const [showVipModal, setShowVipModal] = useState(false);
+  const [vipOrder, setVipOrder] = useState(null);
+  const [vipOrderLoading, setVipOrderLoading] = useState(false);
 
   const [skinsLoading, setSkinsLoading] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
@@ -50,6 +54,7 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
       });
       const loadedAccounts = Array.isArray(res.data?.accounts) ? res.data.accounts : [];
       setAccounts(loadedAccounts);
+      setIsPremium(Boolean(res.data?.isPremium));
       setShowGuidePrompt(loadedAccounts.length === 0);
       if (!selectedAccountId && res.data?.accounts?.length > 0) {
         setSelectedAccountId(res.data.accounts[0].id);
@@ -85,10 +90,13 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
       await fetchAccounts();
     } catch (err) {
       const errorMessage = err.response?.data?.message;
+      if (err.response?.data?.code === 'VIP_REQUIRED') {
+        setShowAccountForm(false);
+        setShowVipModal(true);
+        return;
+      }
       toast.error(
-        errorMessage === 'Hiện tại bạn chỉ có thể tạo 1 tài khoản'
-          ? t.accountLimitReached
-          : (editingAccountId ? t.errorUpdateAccount : t.errorCreateAccount)
+        errorMessage || (editingAccountId ? t.errorUpdateAccount : t.errorCreateAccount)
       );
     } finally {
       setAccountFormSaving(false);
@@ -108,13 +116,73 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
   };
 
   const handleShowCreateForm = () => {
-    // Check if user already has an account (non-premium limit)
-    if (accounts.length >= 1) {
-      toast.error(t.accountLimitReached);
+    if (!isPremium && accounts.length >= 1) {
+      setShowVipModal(true);
       return;
     }
     setShowAccountForm(true);
   };
+
+  const handleCreateVipOrder = async () => {
+    setVipOrderLoading(true);
+    try {
+      const response = await axios.post(`${API_URL}/api/user/vip/orders`, {}, {
+        headers: authHeaders()
+      });
+      setVipOrder(response.data.order);
+    } catch (err) {
+      if (err.response?.data?.code === 'ALREADY_PREMIUM') {
+        setIsPremium(true);
+        setShowVipModal(false);
+        setShowAccountForm(true);
+        await fetchAccounts();
+        return;
+      }
+      toast.error(err.response?.data?.message || t.vipPaymentError);
+    } finally {
+      setVipOrderLoading(false);
+    }
+  };
+
+  const vipOrderCode = vipOrder?.orderCode;
+  const vipOrderStatus = vipOrder?.status;
+
+  useEffect(() => {
+    if (!showVipModal || !vipOrderCode || vipOrderStatus !== 'pending') return undefined;
+
+    let active = true;
+    let timer;
+    let errorShown = false;
+    const checkOrder = async () => {
+      try {
+        const response = await axios.get(
+          `${API_URL}/api/user/vip/orders/${encodeURIComponent(vipOrderCode)}`,
+          { headers: authHeaders() }
+        );
+        if (!active) return;
+        if (response.data?.order?.status === 'paid' || response.data?.isPremium) {
+          setIsPremium(true);
+          setVipOrder((current) => ({ ...current, status: 'paid' }));
+          setShowVipModal(false);
+          setShowAccountForm(true);
+          toast.success(t.vipPaymentSuccess);
+          return;
+        }
+      } catch (err) {
+        if (active && !errorShown) {
+          toast.error(err.response?.data?.message || t.vipPaymentError);
+          errorShown = true;
+        }
+      }
+      if (active) timer = setTimeout(checkOrder, 3000);
+    };
+
+    timer = setTimeout(checkOrder, 2000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [showVipModal, vipOrderCode, vipOrderStatus, API_URL, t.vipPaymentError, t.vipPaymentSuccess]);
 
   const handleDeleteAccount = async (accountId) => {
     toast.promise(
@@ -294,6 +362,11 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h3 className="text-sm font-bold uppercase tracking-wider text-valorant-gold">{t.yourAccounts}</h3>
+        {isPremium && (
+          <span className="rounded-lg bg-valorant-gold/15 px-3 py-2 text-xs font-bold tracking-wider text-valorant-gold">
+            {t.vipBadge}
+          </span>
+        )}
         <button
           type="button"
           onClick={handleShowCreateForm}
@@ -726,6 +799,63 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
             >
               {t.viewGuide}
             </Link>
+          </div>
+        </div>
+      )}
+      {showVipModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+          <div className="glass-panel relative w-full max-w-md rounded-xl border border-valorant-gold/30 p-6 shadow-2xl shadow-black/50">
+            <button
+              type="button"
+              onClick={() => setShowVipModal(false)}
+              className="absolute right-4 top-4 text-valorant-gray transition-colors hover:text-white"
+              aria-label={t.vipClose}
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="pr-8 text-xl font-bold text-white">{vipOrder ? t.vipPaymentTitle : t.vipDialogTitle}</h2>
+            <p className="mt-3 text-sm leading-6 text-valorant-gray">
+              {vipOrder ? t.vipPaymentInstruction : t.vipDescription}
+            </p>
+            {!vipOrder ? (
+              <>
+                <p className="mt-5 text-lg font-bold text-valorant-gold">{t.vipPriceLabel}: 50.000 VND</p>
+                <button
+                  type="button"
+                  onClick={handleCreateVipOrder}
+                  disabled={vipOrderLoading}
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-valorant-red px-4 py-3 font-bold text-white transition-colors hover:bg-valorant-red-hover disabled:opacity-50"
+                >
+                  {vipOrderLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {vipOrderLoading ? t.loading : t.vipBuyButton}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-4 text-center text-lg font-bold text-valorant-gold">
+                  {new Intl.NumberFormat(language === 'vn' ? 'vi-VN' : 'en-US').format(vipOrder.amountVND)} VND
+                </p>
+                <img
+                  src={vipOrder.qrUrl}
+                  alt={t.vipPaymentTitle}
+                  className="mx-auto mt-4 h-56 w-56 rounded-lg bg-white p-2"
+                />
+                <div className="mt-4 space-y-1 text-center text-sm text-valorant-gray">
+                  <p>{vipOrder.bankCode} • {vipOrder.bankAccount}</p>
+                  <p>{t.vipOrderCode}: <strong className="select-all text-white">{vipOrder.orderCode}</strong></p>
+                  <p className="mt-3 inline-flex items-center gap-2">
+                    <RefreshCw className="h-3 w-3 animate-spin" /> {t.vipWaiting}
+                  </p>
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowVipModal(false)}
+              className="mt-5 w-full rounded-lg border border-white/10 px-4 py-2 font-semibold text-valorant-gray hover:text-white"
+            >
+              {t.vipClose}
+            </button>
           </div>
         </div>
       )}
