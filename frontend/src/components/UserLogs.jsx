@@ -841,7 +841,6 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
                   className="mx-auto mt-4 h-56 w-56 rounded-lg bg-white p-2"
                 />
                 <div className="mt-4 space-y-1 text-center text-sm text-valorant-gray">
-                  <p>{vipOrder.bankCode} • {vipOrder.bankAccount}</p>
                   <p>{t.vipOrderCode}: <strong className="select-all text-white">{vipOrder.orderCode}</strong></p>
                   <p className="mt-3 inline-flex items-center gap-2">
                     <RefreshCw className="h-3 w-3 animate-spin" /> {t.vipWaiting}
