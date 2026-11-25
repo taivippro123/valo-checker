@@ -2,6 +2,18 @@ import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LogOut, RefreshCw, Users, Shield, Mail, Calendar, Terminal, Share2, Bell, Gamepad2, X } from 'lucide-react';
 
+const cookieStatusPresentation = {
+  valid: { label: 'Cookie hợp lệ', className: 'text-emerald-400' },
+  expired: { label: 'Cookie hết hạn', className: 'text-valorant-red' },
+  error: { label: 'Lỗi kiểm tra cookie', className: 'text-amber-400' },
+  unverified: { label: 'Chưa xác minh cookie', className: 'text-valorant-gray' },
+  missing: { label: 'Chưa có cookie', className: 'text-valorant-gray' }
+};
+
+const getCookieStatusPresentation = (status) => (
+  cookieStatusPresentation[status] || cookieStatusPresentation.unverified
+);
+
 const AdminLogs = ({ API_URL, username, onLogout }) => {
   const isSystemAdmin = (username || '').trim().toLowerCase() === 'admin';
   const [activeTab, setActiveTab] = useState('logs');
@@ -277,6 +289,20 @@ const AdminLogs = ({ API_URL, username, onLogout }) => {
                       <Calendar className="w-3 h-3" /> {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
                     </span>
                   </div>
+                  {user.accounts.length > 0 && (
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs">
+                      {user.accounts.map((account) => {
+                        const cookieStatus = getCookieStatusPresentation(account.cookieStatus);
+                        return (
+                          <span key={account.id} className={cookieStatus.className}>
+                            {account.hasNotifications ? <Bell className="inline h-3 w-3 mr-1" /> : null}
+                            {account.name}: {cookieStatus.label}
+                            {account.lastReauthAt ? ` · ${new Date(account.lastReauthAt).toLocaleDateString()}` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   {user.role !== 'admin' && (
@@ -367,6 +393,12 @@ const AdminLogs = ({ API_URL, username, onLogout }) => {
                           </div>
                         </div>
                         <div className="mt-2 text-xs text-valorant-gray">
+                          <div className={getCookieStatusPresentation(acc.cookieStatus).className}>
+                            {getCookieStatusPresentation(acc.cookieStatus).label}
+                          </div>
+                          <div>
+                            Kiểm tra cookie gần nhất: {acc.lastReauthAt ? new Date(acc.lastReauthAt).toLocaleString() : 'Chưa kiểm tra'}
+                          </div>
                           {acc.ntfyTopicUrl && <div>Ntfy: configured</div>}
                           {acc.discordWebhookUrl && <div>Discord: configured</div>}
                           {!acc.ntfyTopicUrl && !acc.discordWebhookUrl && <div>No notifications configured</div>}

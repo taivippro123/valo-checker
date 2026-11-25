@@ -13,6 +13,18 @@ const requireAdmin = (req, res, next) => {
   return next();
 };
 
+const getCookieStatus = (account) => {
+  if (!account.riotCookies) return 'missing';
+  if (account.lastReauthStatus === 'success') return 'valid';
+  if (account.lastReauthStatus === 'failed') {
+    const error = account.lastReauthError || '';
+    return error === 'COOKIE_EXPIRED' || /authenticate\.riotgames\.com\/login/i.test(error)
+      ? 'expired'
+      : 'error';
+  }
+  return 'unverified';
+};
+
 router.get('/logs', protect, requireAdmin, async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page || 1));
@@ -63,7 +75,9 @@ router.get('/users', protect, requireAdmin, async (req, res) => {
           name: acc.name || '',
           shard: acc.shard || 'ap',
           isActive: acc.isActive !== false,
-          hasNotifications: !!(acc.ntfyTopicUrl || acc.discordWebhookUrl)
+          hasNotifications: !!(acc.ntfyTopicUrl || acc.discordWebhookUrl),
+          cookieStatus: getCookieStatus(acc),
+          lastReauthAt: acc.lastReauthAt || null
         }))
       };
     }));
@@ -100,6 +114,7 @@ router.get('/users/:id', protect, requireAdmin, async (req, res) => {
         redirectUrl: acc.redirectUrl || '',
         ntfyTopicUrl: acc.ntfyTopicUrl || '',
         discordWebhookUrl: acc.discordWebhookUrl || '',
+        cookieStatus: getCookieStatus(acc),
         lastReauthAt: acc.lastReauthAt || null,
         lastReauthStatus: acc.lastReauthStatus || '',
         lastShopCheckAt: acc.lastShopCheckAt || null,
