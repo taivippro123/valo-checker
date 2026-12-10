@@ -30,6 +30,10 @@ const COLORS = {
   card: '#16212C',
   cardEdge: '#243544',
   red: '#FF4655',
+  discountBadge: '#963849',
+  discountBadgeStroke: '#D77987',
+  discountBadgeText: '#FFF2F4',
+  discountPrice: '#F4F7FA',
   cream: '#ECE8E1',
   gray: '#7E8C99',
   white: '#FFFFFF',
@@ -548,7 +552,7 @@ const buildCard = (theme, item, x, y, lang) => {
 
   if (item.priceText) {
     out += svgText(textLeft, priceBaseline, item.priceText, {
-      size: priceSize, weight: 800, fill: item.discountPercent ? COLORS.gold : COLORS.white
+      size: priceSize, weight: 800, fill: item.discountPercent ? COLORS.discountPrice : COLORS.white
     });
   }
 
@@ -562,13 +566,22 @@ const buildCard = (theme, item, x, y, lang) => {
   // Badge giảm giá - góc trên phải vùng ảnh
   if (item.discountPercent) {
     const label = '-' + item.discountPercent + '%';
-    const badgeW = Math.round(textWidth(label, badgeSize, true) + 26);
-    const badgeH = Math.round(badgeSize * 1.9);
+    const badgeFontSize = Math.round(badgeSize * 0.9);
+    const badgeW = Math.round(textWidth(label, badgeFontSize, false) + 24);
+    const badgeH = Math.round(badgeFontSize * 1.9);
     const badgeX = x + innerPad + imgW - badgeW - 10;
     const badgeY = y + innerPad + 10;
-    out += roundedRect(badgeX, badgeY, badgeW, badgeH, Math.round(badgeH / 2), COLORS.red);
+    out += roundedRect(
+      badgeX,
+      badgeY,
+      badgeW,
+      badgeH,
+      Math.round(badgeH / 2),
+      COLORS.discountBadge,
+      'stroke="' + COLORS.discountBadgeStroke + '" stroke-width="1"'
+    );
     out += svgText(badgeX + badgeW / 2, badgeY + Math.round(badgeH * 0.7), label, {
-      size: badgeSize, weight: 800, fill: COLORS.white, anchor: 'middle'
+      size: badgeFontSize, weight: 600, fill: COLORS.discountBadgeText, anchor: 'middle'
     });
   }
 
@@ -662,7 +675,10 @@ export const renderShopImage = async (input = {}) => {
 
   const language = lang === 'en' ? 'en' : 'vn';
   const baseTheme = size === 'og' ? OG_THEME : size === 'inventory' ? INVENTORY_THEME : FEED_THEME;
-  const theme = computeLayout(baseTheme, usableItems.length);
+  const layoutTheme = variant === 'night-market'
+    ? { ...baseTheme, cols: 3, ...(size === 'feed' ? { cardH: 356, imgH: 168 } : {}) }
+    : baseTheme;
+  const theme = computeLayout(layoutTheme, usableItems.length);
   const dateLabel = formatDate(date ? new Date(date) : new Date(), language);
 
   const resolvedTitle = normalizeText(
@@ -675,7 +691,7 @@ export const renderShopImage = async (input = {}) => {
   if (showRiotId && riotId) metaParts.push(normalizeText(riotId, 40));
 
   const cacheKey = buildCacheKey({
-    v: 3,
+    v: 4,
     variant,
     size,
     language,

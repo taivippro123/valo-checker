@@ -1,6 +1,6 @@
 import axios from "axios";
 import FormData from "form-data";
-import { renderStorefrontImage, SITE_URL } from "./shopImageService.js";
+import { buildItemsFromStorefront, renderStorefrontImage, SITE_URL } from "./shopImageService.js";
 
 const sendDiscordNotification = async (webhookUrl, message, title = 'Valorant Shop Checker') => {
   if (!webhookUrl) {
@@ -124,4 +124,82 @@ const sendDailyShopDiscord = async (webhookUrl, accountName, offers, shard = "ap
   }
 };
 
-export { sendDailyShopDiscord, sendDiscordNotification };
+/**
+ * Gửi Night Market kèm ảnh dùng chung renderer với trang chủ.
+ *
+ * @param {string} webhookUrl
+ * @param {string} accountName
+ * @param {Array}  offers      - storefront.bonusStore.offers dạng thô
+ * @param {string} shard
+ * @param {object} options     - { wishlistUuids, wishlistNames, lang, riotId }
+ */
+const sendNightMarketDiscord = async (webhookUrl, accountName, offers, shard = "ap", options = {}) => {
+  if (!webhookUrl || !offers?.length) {
+    return false;
+  }
+
+  const { wishlistUuids = [], wishlistNames = [], lang = 'vn', riotId = '' } = options;
+
+  try {
+    const items = buildItemsFromStorefront(
+      { bonusStore: { offers } },
+      { variant: 'night-market', wishlistUuids, wishlistNames }
+    );
+    const offerListText = items
+      .map((item, index) => {
+        const basePrice = item.basePriceText || 'N/A';
+        const discountedPrice = item.priceText || 'N/A';
+        const discountPercent = item.discountPercent ? ` (-${item.discountPercent}%)` : '';
+        return `**${index + 1}. ${item.name}**\n~~${basePrice}~~ → **${discountedPrice}**${discountPercent}`;
+      })
+      .join('\n');
+
+    const embed = {
+      title: `🌙 Night Market - ${accountName}`,
+      description: `Region: ${String(shard).toUpperCase()}\n${offers.length} discounted skins\n\n${offerListText}`,
+      color: 0xffc857,
+      timestamp: new Date().toISOString(),
+      footer: { text: SITE_URL.replace(/^https?:\/\//, '') }
+    };
+
+    let image = null;
+    try {
+      image = await renderStorefrontImage(
+        { bonusStore: { offers } },
+        {
+          variant: 'night-market',
+          size: 'og',
+          lang,
+          shard,
+          riotId,
+          showRiotId: Boolean(riotId),
+          wishlistUuids,
+          wishlistNames
+        }
+      );
+    } catch (imageError) {
+      console.warn('[DiscordService] Night Market image render failed:', imageError.message);
+    }
+
+    if (image) {
+      embed.image = { url: 'attachment://night-market.jpg' };
+      const form = new FormData();
+      form.append('payload_json', JSON.stringify({ embeds: [embed] }));
+      form.append('files[0]', image.buffer, {
+        filename: 'night-market.jpg',
+        contentType: image.contentType
+      });
+      await axios.post(webhookUrl, form, { headers: form.getHeaders() });
+    } else {
+      await axios.post(webhookUrl, { embeds: [embed] });
+    }
+
+    console.log('[DiscordService] Night Market notification sent successfully');
+    return true;
+  } catch (error) {
+    console.error('[DiscordService] Failed to send Night Market webhook:', error.message);
+    return false;
+  }
+};
+
+export { sendDailyShopDiscord, sendDiscordNotification, sendNightMarketDiscord };

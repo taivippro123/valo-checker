@@ -89,6 +89,18 @@ const accountSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  lastNightMarketNotificationKey: {
+    type: String,
+    default: ''
+  },
+  nightMarketNotificationLockKey: {
+    type: String,
+    default: ''
+  },
+  nightMarketNotificationLockAt: {
+    type: Date,
+    default: null
+  },
   isActive: {
     type: Boolean,
     default: true

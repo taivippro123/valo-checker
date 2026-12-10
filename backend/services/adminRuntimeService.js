@@ -1,8 +1,9 @@
 import cron from 'node-cron';
+import crypto from 'crypto';
 import Account from '../models/Account.js';
 import WishlistItem from '../models/WishlistItem.js';
 import { fetchAccountStore } from './storeService.js';
-import { sendDailyShopDiscord, sendDiscordNotification } from './discordService.js';
+import { sendDailyShopDiscord, sendDiscordNotification, sendNightMarketDiscord } from './discordService.js';
 import { createDailySnapshot } from './shareSnapshotService.js';
 import { getClientVersion, refreshTokenWithCookie, getUserInfo } from './riotAuthService.js';
 import { sendNtfyNotification } from './ntfyService.js';
@@ -12,6 +13,7 @@ const REAUTH_INTERVAL_MS = 50 * 60 * 1000;
 const SHOP_CRON_EXPRESSION = '1 7 * * *';
 const SHOP_CRON_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const SHOP_CHECK_QUEUE_DELAY_MS = 5000;
+const NIGHT_MARKET_NOTIFICATION_LOCK_MS = 15 * 60 * 1000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -195,6 +197,75 @@ const getHoChiMinhDayKey = (dateValue = new Date()) => {
   }).format(dateValue);
 };
 
+const getNightMarketNotificationKey = (offers) => {
+  const offerIds = offers
+    .map((offer) => String(offer.itemId || offer.metadata?.uuid || offer.metadata?.displayName || '').toLowerCase())
+    .filter(Boolean)
+    .sort();
+
+  return offerIds.length
+    ? crypto.createHash('sha256').update(offerIds.join('|')).digest('hex')
+    : '';
+};
+
+const sendNightMarketNotificationOnce = async (accountId, account, offers, options) => {
+  if (!account.discordWebhookUrl || !offers?.length) return false;
+
+  const notificationKey = getNightMarketNotificationKey(offers);
+  if (!notificationKey) return false;
+
+  const staleLockBefore = new Date(Date.now() - NIGHT_MARKET_NOTIFICATION_LOCK_MS);
+  const claimed = await Account.findOneAndUpdate(
+    {
+      _id: accountId,
+      lastNightMarketNotificationKey: { $ne: notificationKey },
+      $or: [
+        { nightMarketNotificationLockAt: null },
+        { nightMarketNotificationLockAt: { $lt: staleLockBefore } }
+      ]
+    },
+    {
+      $set: {
+        nightMarketNotificationLockKey: notificationKey,
+        nightMarketNotificationLockAt: new Date()
+      }
+    },
+    { new: true }
+  );
+
+  if (!claimed) return false;
+
+  try {
+    const sent = await sendNightMarketDiscord(
+      account.discordWebhookUrl,
+      account.name,
+      offers,
+      account.shard || 'ap',
+      options
+    );
+
+    if (!sent) return false;
+
+    const result = await Account.updateOne(
+      { _id: accountId, nightMarketNotificationLockKey: notificationKey },
+      {
+        $set: { lastNightMarketNotificationKey: notificationKey },
+        $unset: { nightMarketNotificationLockKey: 1, nightMarketNotificationLockAt: 1 }
+      }
+    );
+    if (!result.modifiedCount) {
+      throw new Error('Night Market notification was sent but its sent marker could not be saved');
+    }
+
+    return true;
+  } finally {
+    await Account.updateOne(
+      { _id: accountId, nightMarketNotificationLockKey: notificationKey },
+      { $unset: { nightMarketNotificationLockKey: 1, nightMarketNotificationLockAt: 1 } }
+    );
+  }
+};
+
 /**
  * Riot ID (gameName#tagLine) để in lên ảnh shop.
  * Chỉ gọi Riot khi account chưa có, sau đó lưu lại dùng mãi.
@@ -345,6 +416,15 @@ const performShopCheck = async (accountId, { source = 'cron' } = {}) => {
         shareUrl,
         riotId
       });
+
+      const nightMarketOffers = storefront?.bonusStore?.offers || [];
+      if (nightMarketOffers.length) {
+        await sendNightMarketNotificationOnce(accountId, account, nightMarketOffers, {
+          wishlistUuids: wishlistUuidSet,
+          wishlistNames: wishlistNameSet,
+          riotId
+        });
+      }
     }
 
     // Send ntfy notification if configured
