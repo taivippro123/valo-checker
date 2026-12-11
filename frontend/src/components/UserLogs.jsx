@@ -838,6 +838,7 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
                 <img
                   src={vipOrder.qrUrl}
                   alt={t.vipPaymentTitle}
+                  referrerPolicy="no-referrer"
                   className="mx-auto mt-4 h-56 w-56 rounded-lg bg-white p-2"
                 />
                 <div className="mt-4 space-y-1 text-center text-sm text-valorant-gray">
