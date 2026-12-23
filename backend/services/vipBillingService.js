@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import axios from 'axios';
 import VipOrder from '../models/VipOrder.js';
 import User from '../models/User.js';
 
@@ -71,6 +72,27 @@ export const getVipOrderStatus = async (userId, orderCode) => {
   const order = await VipOrder.findOne({ userId, orderCode: orderCode.toUpperCase() })
     .select('orderCode amountVND status createdAt');
   return order;
+};
+
+export const getVipOrderQrImage = async (userId, orderCode) => {
+  const order = await VipOrder.findOne({ userId, orderCode: orderCode.toUpperCase() })
+    .select('orderCode amountVND status');
+  if (!order) return null;
+
+  const response = await axios.get(createQrUrl(order), {
+    headers: {
+      Accept: 'image/*',
+      'ngrok-skip-browser-warning': 'true'
+    },
+    responseType: 'arraybuffer',
+    timeout: 15000
+  });
+  const contentType = response.headers['content-type'];
+  if (typeof contentType !== 'string' || !contentType.startsWith('image/')) {
+    throw new Error('QR provider returned a non-image response.');
+  }
+
+  return { data: response.data, contentType };
 };
 
 export const applyPayhookTransaction = async (payload) => {

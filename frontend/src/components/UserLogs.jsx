@@ -27,6 +27,7 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
   const [accountFormSaving, setAccountFormSaving] = useState(false);
   const [showVipModal, setShowVipModal] = useState(false);
   const [vipOrder, setVipOrder] = useState(null);
+  const [vipQrImageUrl, setVipQrImageUrl] = useState('');
   const [vipOrderLoading, setVipOrderLoading] = useState(false);
 
   const [skinsLoading, setSkinsLoading] = useState(false);
@@ -146,6 +147,30 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
 
   const vipOrderCode = vipOrder?.orderCode;
   const vipOrderStatus = vipOrder?.status;
+
+  useEffect(() => {
+    if (!showVipModal || !vipOrderCode) return undefined;
+
+    let active = true;
+    let objectUrl;
+    setVipQrImageUrl('');
+
+    axios.get(
+      `${API_URL}/api/user/vip/orders/${encodeURIComponent(vipOrderCode)}/qr`,
+      { headers: authHeaders(), responseType: 'blob' }
+    ).then((response) => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(response.data);
+      setVipQrImageUrl(objectUrl);
+    }).catch(() => {
+      if (active) toast.error(t.vipPaymentError);
+    });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [showVipModal, vipOrderCode, API_URL, t.vipPaymentError]);
 
   useEffect(() => {
     if (!showVipModal || !vipOrderCode || vipOrderStatus !== 'pending') return undefined;
@@ -836,9 +861,8 @@ const UserLogs = ({ API_URL, username, fullName, onLogout }) => {
                   {new Intl.NumberFormat(language === 'vn' ? 'vi-VN' : 'en-US').format(vipOrder.amountVND)} VND
                 </p>
                 <img
-                  src={vipOrder.qrUrl}
+                  src={vipQrImageUrl}
                   alt={t.vipPaymentTitle}
-                  referrerPolicy="no-referrer"
                   className="mx-auto mt-4 h-56 w-56 rounded-lg bg-white p-2"
                 />
                 <div className="mt-4 space-y-1 text-center text-sm text-valorant-gray">

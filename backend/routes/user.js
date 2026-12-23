@@ -3,7 +3,7 @@ import Account from '../models/Account.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { getAccounts, createAccount, updateAccount, deleteAccount, triggerReauthNow, triggerShopCheckNow, getWishlistItems, addToWishlistItems, replaceWishlistItems, removeWishlistItem } from '../services/adminRuntimeService.js';
 import { loadSkinsCache } from '../services/storeService.js';
-import { createVipOrder, getVipOrderStatus } from '../services/vipBillingService.js';
+import { createVipOrder, getVipOrderQrImage, getVipOrderStatus } from '../services/vipBillingService.js';
 
 const router = express.Router();
 
@@ -99,6 +99,24 @@ router.get('/vip/orders/:orderCode', protect, async (req, res) => {
   } catch (error) {
     console.error('Get VIP order status error:', error);
     return res.status(500).json({ message: 'Không thể kiểm tra trạng thái đơn hàng.' });
+  }
+});
+
+router.get('/vip/orders/:orderCode/qr', protect, async (req, res) => {
+  try {
+    const qrImage = await getVipOrderQrImage(req.user._id, req.params.orderCode);
+    if (!qrImage) {
+      return res.status(404).json({ message: 'Không tìm thấy đơn hàng VIP.' });
+    }
+
+    res.set({
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.type(qrImage.contentType).send(qrImage.data);
+  } catch (error) {
+    console.error('Get VIP order QR error:', error);
+    return res.status(502).json({ message: 'Không thể tải mã QR thanh toán.' });
   }
 });
 
